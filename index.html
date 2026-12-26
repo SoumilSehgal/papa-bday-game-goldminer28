@@ -86,6 +86,14 @@ This is a second paragraph of placeholder text. Write about old times, a favouri
 And a closing line goes here.`
 };
 
+/* PULL SONGS: one plays at random while an item is reeled in.
+   seconds = the song's length; a pull lasts that long, kept between 3 and 5. */
+const SONGS = [
+  {file:"media/pull-song1.mp3", seconds:4.4},
+  {file:"media/pull-song2.mp3", seconds:5.9},
+  {file:"media/pull-song3.mp3", seconds:3.7}
+];
+
 const W=400,PX=200,PY=134,REST=34;
 let H=600;
 const HERO=new Image();
@@ -133,6 +141,7 @@ function setup(){
   hud();
 }
 function start(){
+  stopSong();unlockSongs();
   score=0;dynamite=3;streak=0;next=0;
   fit();setup();state='play';
   $('start').classList.remove('show');
@@ -150,11 +159,26 @@ function burst(x,y,color,n=18){
 }
 const say=(x,y,s,color='#fff')=>texts.push({x,y,s,color,life:1.2});
 
+SONGS.forEach(x=>{x.audio=new Audio(x.file);x.audio.preload='auto';x.audio.loop=true;});
+let song=null;
+// iPhones only allow sound that was first started by a tap
+function unlockSongs(){
+  SONGS.forEach(x=>{const a=x.audio;a.muted=true;const p=a.play();
+    if(p)p.then(()=>{if(x!==song)a.pause();a.muted=muted;}).catch(()=>{a.muted=muted;});});
+}
+function startSong(){
+  let c=SONGS.filter(x=>x!==startSong.last);
+  song=startSong.last=c[Math.floor(Math.random()*c.length)];
+  song.audio.muted=muted;try{song.audio.currentTime=0}catch(e){}
+  const p=song.audio.play();if(p)p.catch(()=>{});
+  return Math.max(3,Math.min(5,song.seconds));
+}
+function stopSong(){if(song){song.audio.pause();song=null;}}
 function throwHook(){ if(state==='play'&&hook.mode==='swing'){hook.mode='out';beep(500,.18,'triangle',180);} }
 const blastable=o=>!!o&&(o.type==='rock'||o.type==='mole');
 function blast(){
   if(state!=='play'||!dynamite||!blastable(hook.load))return;
-  const t=tip();dynamite--;hook.load=null;streak=0;shake=.35;
+  const t=tip();dynamite--;hook.load=null;stopSong();streak=0;shake=.35;
   burst(t.x,t.y,'#ff8a1f',40);burst(t.x,t.y,'#ffe066',20);beep(140,.45,'sawtooth',30);hud();
 }
 
@@ -201,15 +225,15 @@ function update(dt){
   }else if(hook.mode==='out'){
     hook.len+=Math.min(480*dt,12);
     const t=tip(),i=items.findIndex(o=>Math.hypot(o.x-t.x,o.y-t.y)<o.r+6);
-    if(i>-1){hook.load=items.splice(i,1)[0];hook.mode='in';burst(t.x,t.y,'#c9a27a',8);beep(240,.08);}
+    if(i>-1){hook.load=items.splice(i,1)[0];hook.mode='in';
+      hook.speed=(hook.len-REST)/startSong();burst(t.x,t.y,'#c9a27a',8);}
     else if(t.x<4||t.x>W-4||t.y>H-4)hook.mode='in';
   }else{
     const o=hook.load;
-    let speed=540;
-    if(o)speed={rock:1500,gold:3800,diamond:4200,sack:3500,mole:3600}[o.type]/o.r;
-    hook.len-=Math.min(speed,440)*dt;
+    // a loaded pull lasts as long as its song; an empty hook returns quickly
+    hook.len-=(o?hook.speed:440)*dt;
     if(hook.len<=REST){
-      hook.len=REST;hook.mode='swing';hook.load=null;
+      hook.len=REST;hook.mode='swing';hook.load=null;stopSong();
       if(o)collect(o);
     }
   }
@@ -367,14 +391,15 @@ function loop(now){
 function openMenu(){
   if(state!=='play')return;
   state='menu';
+  if(song)song.audio.pause();
   $('resume').style.display='';$('play').textContent='Restart';
   $('start').classList.add('show');
 }
 $('play').onclick=start;
 $('again').onclick=()=>{$('wvid').pause();$('win').classList.remove('show');start();};
-$('resume').onclick=()=>{$('start').classList.remove('show');state='play';};
+$('resume').onclick=()=>{if(song)song.audio.play().catch(()=>{});$('start').classList.remove('show');state='play';};
 $('pause').onclick=openMenu;
-$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Sound off':'Sound on';};
+$('mute').onclick=()=>{muted=!muted;SONGS.forEach(x=>x.audio.muted=muted);$('mute').textContent=muted?'Sound off':'Sound on';};
 $('throw').addEventListener('pointerdown',throwHook);
 cv.addEventListener('pointerdown',throwHook);
 $('boom').onclick=blast;
